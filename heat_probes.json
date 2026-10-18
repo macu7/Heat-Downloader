@@ -1,6 +1,27 @@
 {
   "probes": [
     {
+      "version": "1.2.0.0",
+      "url": "https://anthroheat.net/Anthro%20Heat%201.2.0.0.7z",
+      "kind": "Test",
+      "last_modified": "2026-10-17T00:13:55+00:00",
+      "size_bytes": 5817452539
+    },
+    {
+      "version": "1.9.2",
+      "url": "https://anthroheat.net/Anthro%20Heat%201.9.2%20Milestone.7z",
+      "kind": "Milestone",
+      "last_modified": "2026-09-29T04:15:05+00:00",
+      "size_bytes": 5792564079
+    },
+    {
+      "version": "1.9.1",
+      "url": "https://anthroheat.net/Anthro%20Heat%201.9.1.7z",
+      "kind": "Test",
+      "last_modified": "2026-09-24T20:32:14+00:00",
+      "size_bytes": 5791848849
+    },
+    {
       "version": "1.8.2",
       "url": "https://anthroheat.net/Anthro%20Heat%201.8.2%20Milestone.7z",
       "kind": "Milestone",
