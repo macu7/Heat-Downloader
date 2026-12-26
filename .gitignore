@@ -7,4 +7,5 @@ build/
 dist/
 *.spec.bak
 heat_artifacts.json
+heat_catalog.json
 .heat_downloader.json

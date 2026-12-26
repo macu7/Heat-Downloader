@@ -4,6 +4,8 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from heat_downloader import __version__
+
 PATREON_API = "https://www.patreon.com/api/posts"
 STEAMDB_PATCHNOTES = "https://steamdb.info/app/2236060/patchnotes/"
 ARTIFACT_SERVER = "https://anthroheat.net/"
@@ -24,7 +26,7 @@ def make_session(*, api: bool = False) -> requests.Session:
     session.mount("https://", HTTPAdapter(max_retries=retries))
     session.mount("http://", HTTPAdapter(max_retries=retries))
     if api:
-        session.headers["User-Agent"] = "HeatDownloader/3.0"
+        session.headers["User-Agent"] = f"HeatDownloader/{__version__}"
     else:
         session.headers.update(
             {

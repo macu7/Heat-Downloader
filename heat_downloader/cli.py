@@ -22,6 +22,12 @@ from heat_downloader.artifacts import (
     probes_json_path,
     save_artifacts_json,
 )
+from heat_downloader.catalog import (
+    catalog_cache_path,
+    fetch_live_releases,
+    load_catalog_cache,
+    save_catalog_cache,
+)
 from heat_downloader.download import download, fmt_size
 from heat_downloader.extract import extract
 from heat_downloader.models import (
@@ -32,15 +38,11 @@ from heat_downloader.models import (
     format_date,
     format_datetime,
     format_source_tag,
-    merge_releases,
     normalize_version,
-    version_sort_key,
 )
 from heat_downloader.patreon import PATREON_PAGE, fetch_patreon_releases
-from heat_downloader.steamdb import fetch_steamdb_releases
 
 CONFIG_PATH = Path.home() / ".heat_downloader.json"
-DEFAULT_CATALOG_JSON = Path.cwd() / "heat_artifacts.json"
 
 RED, GREEN, BLUE, YELLOW, CYAN, DIM, BOLD, RESET = (
     "\033[91m",
@@ -73,6 +75,20 @@ LOG = Log()
 
 # Session cache so list/probe don't refetch catalogs every menu action.
 _RELEASES_CACHE: list[Release] | None = None
+
+
+def enable_windows_ansi() -> None:
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        handle = ctypes.windll.kernel32.GetStdHandle(-11)
+        mode = ctypes.c_uint()
+        if ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            ctypes.windll.kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:
+        pass
 
 
 def load_config() -> dict:
@@ -108,19 +124,9 @@ def pause() -> None:
     input(f"\n  {DIM}Press Enter to return to menu...{RESET}")
 
 
-def get_releases(
-    *,
-    include_steamdb: bool = True,
-    refresh: bool = False,
-) -> list[Release]:
-    global _RELEASES_CACHE
-    if _RELEASES_CACHE is not None and not refresh and include_steamdb:
-        return _RELEASES_CACHE
-
-    groups: list[list[Release]] = []
-
+def _load_patreon_releases() -> list[Release]:
     try:
-        groups.append(list(fetch_patreon_releases()))
+        return list(fetch_patreon_releases())
     except RuntimeError as exc:
         LOG.warn(str(exc))
         LOG.info("Open Patreon in your browser, wait for the page to load, then come back:")
@@ -132,25 +138,50 @@ def get_releases(
                 pass
             if ask_yes("Retry Patreon now?", default_yes=True):
                 try:
-                    groups.append(list(fetch_patreon_releases()))
+                    releases = list(fetch_patreon_releases())
                     LOG.ok("Patreon OK")
+                    return releases
                 except RuntimeError as retry_exc:
                     LOG.warn(str(retry_exc))
-                    LOG.warn("Continuing without Patreon.")
-            else:
-                LOG.warn("Continuing without Patreon.")
-        else:
-            LOG.warn("Continuing without Patreon.")
+        LOG.warn("Continuing without Patreon.")
+        return []
 
-    if include_steamdb:
-        try:
-            groups.append(fetch_steamdb_releases())
-        except RuntimeError as exc:
-            LOG.warn(str(exc))
 
-    merged = merge_releases(*groups)
-    if include_steamdb:
+def get_releases(
+    *,
+    include_steamdb: bool = True,
+    refresh: bool = False,
+) -> list[Release]:
+    global _RELEASES_CACHE
+    if _RELEASES_CACHE is not None and not refresh and include_steamdb:
+        return _RELEASES_CACHE
+
+    if not refresh and include_steamdb:
+        cached = load_catalog_cache()
+        if cached:
+            _RELEASES_CACHE = cached
+            return cached
+
+    patreon_releases = _load_patreon_releases()
+    merged, warnings = fetch_live_releases(
+        include_steamdb=include_steamdb,
+        patreon_releases=patreon_releases,
+    )
+    for warning in warnings:
+        LOG.warn(warning)
+
+    if not merged:
+        stale = load_catalog_cache(max_age_seconds=None)
+        if stale:
+            LOG.warn(f"using stale catalog cache: {catalog_cache_path()}")
+            merged = stale
+
+    if include_steamdb and merged:
         _RELEASES_CACHE = merged
+        try:
+            save_catalog_cache(merged)
+        except OSError as exc:
+            LOG.warn(f"could not save catalog cache: {exc}")
     return merged
 
 
@@ -185,19 +216,54 @@ def release_has_successful_probe(release: Release, found_versions: set[str]) -> 
     return any(version in found_versions for version in candidates)
 
 
+def local_build_status(version: str, output_dir: str | Path) -> str | None:
+    folder = Path(output_dir)
+    if not folder.is_dir():
+        return None
+    extracted = False
+    archived = False
+    forms = {version, normalize_version(version)}
+    forms.update(archive_version_candidates(version))
+    try:
+        entries = list(folder.iterdir())
+    except OSError:
+        return None
+    for entry in entries:
+        found = extract_version(entry.name)
+        if not found:
+            continue
+        if found not in forms and normalize_version(found) not in forms:
+            continue
+        if entry.is_dir():
+            extracted = True
+        elif entry.is_file() and entry.suffix.lower() in {".7z", ".zip", ".rar"}:
+            archived = True
+    if extracted:
+        return "extracted"
+    if archived:
+        return "downloaded"
+    return None
+
+
 def format_release_list_line(
     index: int,
     release: Release,
     *,
     probed: bool = False,
+    local_status: str | None = None,
 ) -> str:
     date_part = f"[{format_date(release)}]" if release.date else "[unknown date]"
     source_part = format_source_tag(release.source)
     kind_part = release.kind if release.kind != "Unknown" else ""
     probe_part = f"{GREEN}probed{RESET}" if probed else f"{DIM}no probe{RESET}"
+    local_part = ""
+    if local_status == "extracted":
+        local_part = f"  {CYAN}extracted{RESET}"
+    elif local_status == "downloaded":
+        local_part = f"  {CYAN}downloaded{RESET}"
     meta = " ".join(part for part in (date_part, source_part, kind_part) if part)
     return (
-        f"  {DIM}{index:>3}.{RESET} {BOLD}{release.version}{RESET}  {probe_part}\n"
+        f"  {DIM}{index:>3}.{RESET} {BOLD}{release.version}{RESET}  {probe_part}{local_part}\n"
         f"       {DIM}{meta}{RESET}\n"
         f"       {release.title}"
     )
@@ -280,20 +346,18 @@ def downloaded_builds_in_dir(output_dir: str | Path) -> list[tuple[str, Path]]:
 
 def last_downloaded_version(cfg: dict) -> str | None:
     recorded = str(cfg.get("last_downloaded_version") or "").strip() or None
+    recorded_file = str(cfg.get("last_downloaded_file") or "").strip()
+    if recorded and recorded_file and Path(recorded_file).exists():
+        return recorded
+
     output_dir = cfg.get("output_dir") or os.getcwd()
     found = downloaded_builds_in_dir(output_dir)
     if found:
         found.sort(
-            key=lambda item: (
-                version_sort_key(item[0]),
-                item[1].stat().st_mtime if item[1].exists() else 0,
-            ),
+            key=lambda item: item[1].stat().st_mtime if item[1].exists() else 0,
             reverse=True,
         )
-        scanned = found[0][0]
-        if recorded:
-            return recorded if version_sort_key(recorded) >= version_sort_key(scanned) else scanned
-        return scanned
+        return found[0][0]
     return recorded
 
 
@@ -455,12 +519,14 @@ def action_list_releases(cfg: dict) -> None:
         return
 
     found_versions = successful_probe_versions()
+    output_dir = cfg.get("output_dir") or os.getcwd()
     for index, release in enumerate(releases, 1):
         print(
             format_release_list_line(
                 index,
                 release,
                 probed=release_has_successful_probe(release, found_versions),
+                local_status=local_build_status(release.version, output_dir),
             )
         )
         print()
@@ -609,6 +675,7 @@ def action_advanced(cfg: dict) -> None:
             print()
             print(f"  config      : {CONFIG_PATH}")
             print(f"  probes      : {probes_json_path()}")
+            print(f"  catalog     : {catalog_cache_path()}")
             print(f"  output dir  : {cfg.get('output_dir') or os.getcwd()}")
             print(f"  last down.  : {last_downloaded_version(cfg) or 'none yet'}")
             print(f"  version     : {__version__}")
@@ -672,9 +739,15 @@ def interactive() -> None:
 
 
 def main() -> None:
+    enable_windows_ansi()
     parser = argparse.ArgumentParser(
         description="Heat Downloader — grab the latest Anthro Heat builds",
         epilog="Run without arguments for interactive mode.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"Heat Downloader {__version__}",
     )
     sub = parser.add_subparsers(dest="cmd")
 
@@ -806,6 +879,7 @@ def main() -> None:
             args.n if isinstance(args.n, int) else 10
         )
         found_versions = successful_probe_versions()
+        output_dir = cfg.get("output_dir") or os.getcwd()
         for index, release in enumerate(
             islice(get_releases(include_steamdb=include_steamdb), count), 1
         ):
@@ -814,6 +888,7 @@ def main() -> None:
                     index,
                     release,
                     probed=release_has_successful_probe(release, found_versions),
+                    local_status=local_build_status(release.version, output_dir),
                 )
             )
             print()

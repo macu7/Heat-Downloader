@@ -7,13 +7,20 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Iterable
 
-VERSION_RE = re.compile(r"\b(?:0\.)?\d+\.\d+\.\d+(?:\.\d+)?\b")
+VERSION_RE = re.compile(r"\b(?:0\.)?\d+\.\d+\.\d+(?:\.\d+)?(?:h\d*)?\b", re.IGNORECASE)
+HOTFIX_SUFFIX_RE = re.compile(r"h\d*$", re.IGNORECASE)
 
 KNOWN_KINDS = ("Milestone", "Fix", "Hotfix", "Test", "Experimental")
 
 
+def strip_hotfix_suffix(version: str) -> str:
+    """Drop Steam-style hotfix markers such as 1.2.0.2h2."""
+    return HOTFIX_SUFFIX_RE.sub("", version.strip())
+
+
 def normalize_version(version: str) -> str:
-    """Canonicalize the two known Patreon prefix conventions."""
+    """Canonicalize hotfix suffixes and the two known Patreon prefix conventions."""
+    version = strip_hotfix_suffix(version)
     parts = version.split(".")
     if len(parts) == 4 and parts[0] in {"0", "1"} and parts[1] == "1":
         return ".".join(parts[1:])
@@ -22,7 +29,7 @@ def normalize_version(version: str) -> str:
 
 def _version_key(version: str) -> tuple[int, ...] | None:
     """Return numeric version components, or None for an invalid value."""
-    parts = version.split(".")
+    parts = strip_hotfix_suffix(version).split(".")
     if not 3 <= len(parts) <= 4 or not all(part.isdigit() for part in parts):
         return None
     return tuple(int(part) for part in parts)
@@ -60,7 +67,7 @@ def archive_version_candidates(
     Prefixes for fallback four-part forms are learned from nearby source posts,
     rather than being hard-coded to 0 or 1.
     """
-    raw = version.strip()
+    raw = strip_hotfix_suffix(version)
     parts = raw.split(".")
     if not 3 <= len(parts) <= 4 or not all(part.isdigit() for part in parts):
         return (raw,)
@@ -72,10 +79,12 @@ def archive_version_candidates(
 
     ranked_nearby = sorted(
         (item.strip() for item in nearby_versions),
-        key=lambda item: _version_distance(base, ".".join(item.split(".")[-3:])),
+        key=lambda item: _version_distance(
+            base, ".".join(strip_hotfix_suffix(item).split(".")[-3:])
+        ),
     )
     for nearby in ranked_nearby[:8]:
-        nearby_parts = nearby.split(".")
+        nearby_parts = strip_hotfix_suffix(nearby).split(".")
         if len(nearby_parts) != 4 or not all(part.isdigit() for part in nearby_parts):
             continue
         candidates.append(f"{nearby_parts[0]}.{base}")
@@ -84,20 +93,26 @@ def archive_version_candidates(
 
 def extract_raw_version(text: str) -> str | None:
     match = VERSION_RE.search(text)
-    return match.group(0) if match else None
+    if not match:
+        return None
+    return strip_hotfix_suffix(match.group(0))
 
 
 def extract_version(text: str) -> str | None:
     version = extract_raw_version(text)
     if not version:
-         return None
+        return None
     return normalize_version(version)
 
 
 def detect_kind(title: str) -> str:
     """Infer release type from a patch/post title."""
     lower = title.lower()
-    if "hotfix" in lower or re.search(r"\bfix\b", lower):
+    if (
+        "hotfix" in lower
+        or re.search(r"\bfix\b", lower)
+        or re.search(r"\d(?:\.\d+){2,3}h\d*\b", lower)
+    ):
         return "Fix"
     if "milestone" in lower:
         return "Milestone"

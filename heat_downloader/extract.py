@@ -39,8 +39,6 @@ def extract(archive_path: str | Path, *, log=None) -> Path | None:
 
     result = subprocess.run(
         [seven_zip, "x", str(archive_path), f"-o{extract_dir}", "-aoa", "-y"],
-        capture_output=True,
-        text=True,
     )
     if result.returncode == 0:
         if log:
@@ -49,6 +47,4 @@ def extract(archive_path: str | Path, *, log=None) -> Path | None:
 
     if log:
         log.err(f"extraction failed (exit {result.returncode})")
-        if result.stderr.strip():
-            log.err(result.stderr.strip())
     return None

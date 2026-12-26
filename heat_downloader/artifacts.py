@@ -702,6 +702,23 @@ def record_not_found_probe(
     return probes_path
 
 
+def _release_version_forms(release: Release) -> set[str]:
+    forms = {release.version, extract_version(release.version) or release.version}
+    raw = extract_raw_version(release.title)
+    if raw:
+        forms.add(raw)
+        forms.add(extract_version(raw) or raw)
+    forms.update(archive_version_candidates(raw or release.version))
+    return {item for item in forms if item}
+
+
+def _match_probe_version(release: Release, by_version: dict):
+    for version in _release_version_forms(release):
+        if version in by_version:
+            return by_version[version]
+    return None
+
+
 def compute_probe_coverage(releases: Iterable[Release]) -> ProbeCoverage:
     catalog = list(releases)
     store = load_probe_store()
@@ -713,10 +730,13 @@ def compute_probe_coverage(releases: Iterable[Release]) -> ProbeCoverage:
     not_probed: list[Release] = []
 
     for release in catalog:
-        if release.version in found_by_version:
-            found.append(found_by_version[release.version])
-        elif release.version in not_found_by_version:
-            not_found.append(not_found_by_version[release.version])
+        matched_found = _match_probe_version(release, found_by_version)
+        if matched_found is not None:
+            found.append(matched_found)
+            continue
+        matched_missing = _match_probe_version(release, not_found_by_version)
+        if matched_missing is not None:
+            not_found.append(matched_missing)
         else:
             not_probed.append(release)
 

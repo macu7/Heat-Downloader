@@ -88,6 +88,7 @@ a = Analysis(
         "heat_downloader.patreon",
         "heat_downloader.steamdb",
         "heat_downloader.steam",
+        "heat_downloader.catalog",
         "heat_downloader.models",
         "heat_downloader.http",
         "heat_downloader.download",

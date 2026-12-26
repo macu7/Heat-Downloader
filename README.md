@@ -1,15 +1,17 @@
 # Heat Downloader
 
-A Windows-friendly command-line downloader for Anthro Heat VR game release archives. It reads public Patreon release posts and SteamDB patch notes, finds a matching archive on `anthroheat.net`, and can download and extract it.
+A Windows-friendly command-line downloader for Anthro Heat VR game release archives. It reads public Patreon release posts, Steam partner events, and SteamDB patch notes, finds a matching archive on `anthroheat.net`, and can download and extract it.
 
 ## Features
 
 - Finds the newest downloadable release without downloading it first.
-- Lists recent Patreon and SteamDB releases.
+- Lists recent Patreon, Steam, and SteamDB releases.
 - Prints the release source, type, post date, archive URL, archive size, content type, and archive server modification time.
-- Handles inconsistent version names between release posts and archive filenames.
-- Resumes interrupted downloads when the server supports byte ranges.
-- Optionally extracts archives with 7-Zip.
+- Handles inconsistent version names between release posts and archive filenames, including Steam hotfix suffixes such as `1.2.0.2h2`.
+- Caches the merged release catalog for a few hours so later menu actions stay fast.
+- Resumes interrupted downloads when the server supports byte ranges, checks free disk space first, and verifies the finished file size.
+- Optionally extracts archives with 7-Zip and shows extractor progress.
+- Marks list entries that are already probed, downloaded, or extracted.
 
 ## Requirements
 
@@ -32,9 +34,9 @@ Start the interactive menu:
 py .\heat_downloader.py
 ```
 
-The interactive menu stays open until you quit (`q`). The main menu also shows the last downloaded version (from config or archives in the output folder).
+The interactive menu stays open until you quit (`q`). The main menu also shows the last downloaded version (from the recorded file, or the newest archive/folder in the output folder).
 
-- `1` List recent releases (shows whether each version already has a successful probe).
+- `1` List recent releases (shows probe status and whether the build is already downloaded or extracted).
 - `2` Probe latest archive, then ask whether to download/extract.
 - `3` Probe a specific version, then ask whether to download/extract.
 - `4` Advanced: output dir, catalog probe → JSON, saved probes, force re-download, paths.
@@ -44,6 +46,7 @@ The interactive menu stays open until you quit (`q`). The main menu also shows t
 List the newest releases:
 
 ```powershell
+py .\heat_downloader.py --version
 py .\heat_downloader.py list 15
 ```
 
@@ -85,10 +88,11 @@ Release posts and archive filenames sometimes use different version spellings. F
 
 The downloader now does the following:
 
-1. Tries the exact source spelling first.
-2. For a four-part version such as `a.b.c.d`, also tries `b.c.d`.
-3. Looks at nearby release posts and adds fallback forms using their leading version component. For example, nearby `0.1.6.2` and `1.1.6.1` cause `1.6.2` to also be checked as `0.1.6.2` and `1.1.6.2`.
-4. Prefers an exact match before any fallback match.
+1. Strips Steam hotfix suffixes such as `h` / `h2`, so `1.2.0.2h2` is treated as `1.2.0.2`.
+2. Tries the exact source spelling first.
+3. For a four-part version such as `a.b.c.d`, also tries `b.c.d`.
+4. Looks at nearby release posts and adds fallback forms using their leading version component. For example, nearby `0.1.6.2` and `1.1.6.1` cause `1.6.2` to also be checked as `0.1.6.2` and `1.1.6.2`.
+5. Prefers an exact match before any fallback match.
 
 This keeps a genuine hotfix such as `1.6.2.1` intact while still allowing a badly prefixed release-post version to find its archive.
 
