@@ -1,6 +1,37 @@
 # Heat Downloader
 
-A Windows-friendly command-line downloader for Anthro Heat VR game release archives. It reads public Patreon release posts, Steam partner events, and SteamDB patch notes, finds a matching archive on `anthroheat.net`, and can download and extract it.
+[![Latest release](https://img.shields.io/github/v/release/macu7/Heat-Downloader?label=release)](https://github.com/macu7/Heat-Downloader/releases/latest)
+[![Windows](https://img.shields.io/badge/platform-Windows-0078D4)](https://github.com/macu7/Heat-Downloader/releases/latest)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB)](https://www.python.org/)
+
+**Heat Downloader** is a Windows command-line tool for finding and downloading **Anthro Heat** VR game release archives. It reads public Patreon posts, Steam partner events, and SteamDB patch notes, matches the archive on `anthroheat.net`, then downloads and optionally extracts it with 7-Zip.
+
+Use it when you already have access to a build and want a faster way to probe the latest version, resume a large download, or keep a local archive history.
+
+## Download
+
+Get the current Windows build from [GitHub Releases](https://github.com/macu7/Heat-Downloader/releases/latest):
+
+- `HeatDownloader-windows.zip` — recommended, includes `HeatDownloader.exe` and `heat_probes.json`
+- `HeatDownloader.exe` — standalone executable
+- `heat_probes.json` — probe cache
+
+Or run from source with Python, as shown below.
+
+- Source and issues: [github.com/macu7/Heat-Downloader](https://github.com/macu7/Heat-Downloader)
+- Buy the game: [Anthro Heat on Steam](https://store.steampowered.com/app/2236060/Anthro_Heat/)
+
+## Contents
+
+- [Download](#download)
+- [Features](#features)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Command-line usage](#command-line-usage)
+- [Version-name handling](#version-name-handling)
+- [Probe cache](#probe-cache)
+- [Antivirus false positives](#antivirus-false-positives)
+- [Please support Anthro Heat](#please-support-anthro-heat)
 
 ## Features
 
